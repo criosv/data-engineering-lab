@@ -1,0 +1,86 @@
+version: '3.8'
+services:
+  postgres:
+    image: postgres:15-alpine  # Versión ligera basada en Alpine Linux
+    container_name: lab_postgres
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow_password
+      POSTGRES_DB: financial_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    deploy:
+      resources:
+        limits:
+          memory: 512M        # Límite estricto de RAM para proteger tu i5
+
+  airflow-init:
+    image: apache/airflow:2.7.1-python3.10
+    container_name: lab_airflow_init
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow_password@postgres:5432/financial_db
+    command: version
+    depends_on:
+      - postgres
+
+  airflow-webserver:
+    image: apache/airflow:2.7.1-python3.10
+    container_name: lab_airflow_webserver
+    restart: always
+    depends_on:
+      - postgres
+    environment:
+      AIRFLOW__WEBSERVER__SECRET_KEY: 'mi_clave_secreta_super_segura_123'
+      # Agregamos wheel para que compile perfecto cualquier conector
+      _PIP_ADDITIONAL_REQUIREMENTS: 'psycopg2-binary wheel'
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow_password@postgres:5432/financial_db
+      AIRFLOW__WEBSERVER__EXPOSE_CONFIG: 'true'
+      # ESTA LÍNEA ES CRUCIAL: Fuerza a Docker a usar el mismo usuario para no bloquear permisos
+      AIRFLOW__CORE__LOAD_EXAMPLES: 'False'
+      _AIRFLOW_WWW_USER_USERNAME: airflow
+      _AIRFLOW_WWW_USER_PASSWORD: airflow
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./scripts:/opt/airflow/scripts
+      - ./data:/opt/airflow/data
+    ports:
+      - "8080:8080"
+    command: webserver
+    deploy:
+      resources:
+        limits:
+          memory: 1024M       # Airflow web consume un poco más, controlado a 1GB
+
+  airflow-scheduler:
+    image: apache/airflow:2.7.1-python3.10
+    container_name: lab_airflow_scheduler
+    restart: always
+    depends_on:
+      - postgres
+    environment:
+      AIRFLOW__WEBSERVER__SECRET_KEY: 'mi_clave_secreta_super_segura_123'
+      # Agregamos wheel para que compile perfecto cualquier conector
+      _PIP_ADDITIONAL_REQUIREMENTS: 'psycopg2-binary wheel'
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow_password@postgres:5432/financial_db
+      AIRFLOW__WEBSERVER__EXPOSE_CONFIG: 'true'
+      # ESTA LÍNEA ES CRUCIAL: Fuerza a Docker a usar el mismo usuario para no bloquear permisos
+      AIRFLOW__CORE__LOAD_EXAMPLES: 'False'
+      _AIRFLOW_WWW_USER_USERNAME: airflow
+      _AIRFLOW_WWW_USER_PASSWORD: airflow
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./scripts:/opt/airflow/scripts
+      - ./data:/opt/airflow/data
+    command: scheduler
+    deploy:
+      resources:
+        limits:
+          memory: 1024M       # Planificador controlado a 1GB
+
+volumes:
+  postgres_data:
